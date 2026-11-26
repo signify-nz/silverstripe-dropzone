@@ -4,10 +4,9 @@ namespace UncleCheese\Dropzone;
 
 use SilverStripe\Assets\Folder;
 use SilverStripe\Assets\Image;
-use SilverStripe\Control\Director;
-use SilverStripe\Core\Config\Config;
-use SilverStripe\Core\Manifest\ModuleResourceLoader;
+use SilverStripe\Assets\Storage\AssetContainer;
 use SilverStripe\Core\Extension;
+use SilverStripe\Core\Manifest\ModuleResourceLoader;
 
 /**
  * Adds helper methods to the core {@link File} object
@@ -26,7 +25,7 @@ class DropzoneFile extends Extension
      */
     public function IsImage()
     {
-        return $this->owner instanceof Image;
+        return $this->getOwner() instanceof Image;
     }
 
 
@@ -37,46 +36,54 @@ class DropzoneFile extends Extension
      *
      * @param  int $w The width of the image
      * @param  int $h The height of the image
-     * @return Image_Cached
+     * @return AssetContainer|null
      */
     public function getPreviewThumbnail($w = null, $h = null)
     {
+        $owner = $this->getOwner();
+        $config = FileAttachmentField::config();
+
         if (!$w) {
-            $w = $this->owner->config()->grid_thumbnail_width;
+            $w = $config->get('grid_thumbnail_width');
         }
         if (!$h) {
-            $h = $this->owner->config()->grid_thumbnail_height;
+            $h = $config->get('grid_thumbnail_height');
         }
 
-        if ($this->IsImage() && Director::fileExists($this->owner->Filename)) {
-            return $this->owner->CroppedImage($w, $h);
+        if ($owner instanceof Image && $owner->exists()) {
+            return $owner->Fill($w, $h);
         }
 
-        $sizes = Config::inst()->forClass(FileAttachmentField::class)->icon_sizes;
+        $sizes = (array) $config->get('icon_sizes');
+        if (!$sizes) {
+            return null;
+        }
         sort($sizes);
 
-        foreach ($sizes as $size) {
-            if ($w <= $size) {
-                if ($this->owner instanceof Folder) {
-                    $file = $this->getFilenameForType('_folder', $size);
-                } else {
-                    $file = $this->getFilenameForType($this->owner->getExtension(), $size);
-                }
-                if (!file_exists(BASE_PATH . '/' . $file)) {
-                    $file = $this->getFilenameForType('_blank', $size);
-                }
-
-                $image = Image::create();
-                $image->setFromLocalFile(Director::getAbsFile($file), basename($file));
-
-                return $image;
+        // Smallest icon that is at least as wide as requested, else the largest available
+        $size = end($sizes);
+        foreach ($sizes as $candidate) {
+            if ($w <= $candidate) {
+                $size = $candidate;
+                break;
             }
         }
+
+        $type = $owner instanceof Folder ? '_folder' : strtolower((string) $owner->getExtension());
+        $path = $type ? $this->getFilenameForType($type, $size) : null;
+        if (!$path || !file_exists($path)) {
+            $path = $this->getFilenameForType('_blank', $size);
+        }
+
+        $image = Image::create();
+        $image->setFromLocalFile($path, basename($path));
+
+        return $image;
     }
 
 
     /**
-     * Gets a filename based on the extension and the size
+     * Gets the absolute filesystem path to the icon for an extension and size
      *
      * @param  string $ext  The extension of the file, e.g. "pdf"
      * @param  int    $size The size of the image
@@ -84,10 +91,12 @@ class DropzoneFile extends Extension
      */
     protected function getFilenameForType($ext, $size)
     {
-        return ModuleResourceLoader::singleton()->resolveURL(sprintf(
-            'unclecheese/dropzone:images/file-icons/%spx/%s.png',
-            $size,
-            strtolower($ext)
-        ));
+        return ModuleResourceLoader::singleton()
+            ->resolveResource(sprintf(
+                'unclecheese/dropzone:images/file-icons/%spx/%s.png',
+                $size,
+                strtolower($ext)
+            ))
+            ->getPath();
     }
 }

@@ -2,10 +2,12 @@
 
 namespace UncleCheese\Dropzone;
 
+use Exception;
 use SilverStripe\Core\Manifest\ModuleLoader;
 use SilverStripe\Core\Manifest\ModuleManifest;
 use SilverStripe\Core\Manifest\ModuleResourceLoader;
 use SilverStripe\Forms\FileField;
+use SilverStripe\Forms\Form;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DataObjectInterface;
 use SilverStripe\View\Requirements;
@@ -1016,18 +1018,21 @@ class FileAttachmentField extends FileField
                 $formClass = ($form) ? get_class($form) : '';
 
                 $trackFile = FileAttachmentFieldTrack::create();
-                if ($controller instanceof LeftAndMain) {
+                if ($controller instanceof LeftAndMain && $form && $form->getController()) {
                     // If in CMS (store DataObject or Page)
                     $formController = $form->getController();
-                    $trackFile->ControllerClass = $formController->class;
-                    if (!$formController instanceof LeftAndMain) {
-                        $trackFile->setRecord($formController->getRecord());
+                    $trackFile->ControllerClass = get_class($formController);
+                    if (!$formController instanceof LeftAndMain && $formController->hasMethod('getRecord')) {
+                        $formRecord = $formController->getRecord();
+                        if ($formRecord instanceof DataObject) {
+                            $trackFile->setRecord($formRecord);
+                        }
                     }
-                } else if ($formClass !== 'Form') {
+                } elseif ($formClass && $formClass !== Form::class) {
                     $trackFile->ControllerClass = $formClass;
-                } else {
+                } elseif ($controller) {
                     // If using generic 'Form' instance, get controller
-                    $trackFile->ControllerClass = $controller->class;
+                    $trackFile->ControllerClass = get_class($controller);
                 }
                 $trackFile->FileID = $fileObject->ID;
                 $trackFile->write();
@@ -1066,6 +1071,7 @@ class FileAttachmentField extends FileField
     {
         if ($this->CanDelete() && $record = $this->getRecord()) {
             $ones = $record->hasOne();
+            $file = null;
 
             if ($relation = $this->getRelation()) {
                 $file = $relation->byID($id);
@@ -1348,7 +1354,7 @@ class FileAttachmentField extends FileField
 
         if ($filename) {
             if (
-                $defaultClass == "Image"
+                is_a($defaultClass, Image::class, true)
                 && $this->config()->upgrade_images
                 && !Injector::inst()->get($class) instanceof Image
             ) {
