@@ -698,6 +698,36 @@ class FileAttachmentField extends FileField
     }
 
     /**
+     * The accepted file extensions (without the leading "."), as set by
+     * {@link setAcceptedFiles()}. Returns an empty array if no restriction
+     * is set, or if the restriction includes non-extension entries
+     * (e.g. mime types like "image/*") that can't be matched against a filename.
+     *
+     * @return array
+     */
+    public function getAcceptedFileExtensions()
+    {
+        $accepted = $this->getSetting('acceptedFiles');
+        if (!$accepted) {
+            return [];
+        }
+
+        $extensions = [];
+        foreach (explode(',', $accepted) as $entry) {
+            $entry = trim($entry);
+            if ($entry === '') {
+                continue;
+            }
+            if ($entry[0] !== '.') {
+                return [];
+            }
+            $extensions[] = strtolower(substr($entry, 1));
+        }
+
+        return array_values(array_unique($extensions));
+    }
+
+    /**
      * A helper method to only allow images files
      *
      * @return FileAttachmentField
@@ -1010,8 +1040,10 @@ class FileAttachmentField extends FileField
 
 
     /**
+     * Hands off requests for the "choose from existing files" picker
+     *
      * @param  HTTPRequest $request
-     * @return UploadField_ItemHandler
+     * @return FileAttachmentField_SelectHandler
      */
     public function handleSelect(HTTPRequest $request)
     {
@@ -1019,7 +1051,7 @@ class FileAttachmentField extends FileField
             return $this->httpError(403);
         }
 
-        return FileAttachmentField_SelectHandler::create($this, $this->getFolderName());
+        return FileAttachmentField_SelectHandler::create($this);
     }
 
 
