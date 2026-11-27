@@ -4,6 +4,7 @@ namespace UncleCheese\Dropzone;
 
 use SilverStripe\Assets\File;
 use SilverStripe\Control\Controller;
+use SilverStripe\Core\ClassInfo;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DataObjectInterface;
 
@@ -15,9 +16,9 @@ use SilverStripe\ORM\DataObjectInterface;
 class FileAttachmentFieldTrack extends DataObject
 {
     private static $db = array(
-        'ControllerClass' => 'Varchar(60)',
+        'ControllerClass' => 'Varchar(255)',
         'RecordID' => 'Int',
-        'RecordClass' => 'Varchar(60)',
+        'RecordClass' => 'Varchar(255)',
     );
 
     private static $has_one = array(
@@ -74,7 +75,10 @@ class FileAttachmentFieldTrack extends DataObject
     public function Record()
     {
         if ($this->RecordClass && $this->RecordID) {
-            return DataObject::get_one($this->RecordClass, "ID = ".(int)$this->RecordID);
+            if (!ClassInfo::exists($this->RecordClass) || !is_a($this->RecordClass, DataObject::class, true)) {
+                return null;
+            }
+            return DataObject::get_by_id($this->RecordClass, (int) $this->RecordID);
         }
     }
 }

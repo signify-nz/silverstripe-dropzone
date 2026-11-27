@@ -21,7 +21,7 @@
     </span>
     <span class="file-meta file-name truncate" data-dz-name>$File.Title</span>
     <span class="file-meta file-size">
-            <%t Dropzone.ADDEDON 'Added on {date}' date=$File.Created.Format('j M Y') %>
+            <%t Dropzone.ADDEDON 'Added on {date}' date=$File.Created.Format('d MMM y') %>
         · <span data-dz-size>$File.Size</span>
     </span>
     <span class="dropzone-actions">
